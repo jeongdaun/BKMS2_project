@@ -1,0 +1,1 @@
+{"extends":"cpu.json","threads":[1,2,4,8,16,32]}

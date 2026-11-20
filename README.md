@@ -71,6 +71,7 @@ python src/evaluate.py results/gpu-run
 |---|---|
 | `metrics/k-10-20/summary.csv` | 조건별 QPS, 배치 지연, Recall, 구축 시간·메모리 |
 | `metrics/k-10-20/by_repeat.csv` | 반복별 지표, 그룹 내 실행 순번 `trial_order`, 원시 파일의 상대 경로 `trial_path` |
+| `metrics/extended/k-10-20/*.csv` | 확장 지표: 순위·점수 기준 일치도, 쿼리별 recall 분포, 노출 분포, 꼬리 지연, 지연 한도, 운영점 |
 | `items-N/truth/topk.parquet` | 쿼리별 exact item ID와 점수 |
 | `items-N/METHOD/batch-BBBB/repeat-RR/hits.parquet` | 실행 순서의 `query_id`, `batch_no`, item ID와 점수 |
 | `items-N/METHOD/batch-BBBB/repeat-RR/latencies.parquet` | 배치 번호, 실제 크기, 시작·종료·경과 시간(ns) |
@@ -88,5 +89,15 @@ python evaluation/evaluate.py . --k 5 10 20 50 100
 ```
 
 결과는 `metrics/k-5-10-20-50-100/`에 생성된다. 보존한 깊이 내에서 1~100의 정수 k를 지정할 수 있다. 반환 순위와 점수는 `query_id`로 exact 정답과 조인하고, 배치 시간은 같은 trial 내에서 `batch_no`로 조인한다. 미반환 item ID는 `-1`이다. QPS와 지연은 top-100을 반환한 호출의 실측값이며, 100위 밖의 순위나 반환 깊이를 바꿨을 때의 성능을 확인하려면 새 검색이 필요하다.
+
+## 확장 지표와 파라미터 스윕
+
+같은 실행 디렉터리에서 MRR@k, nDCG@k, RBO, ε-근사 recall, Robustness-δ@K, 노출 분포, 꼬리 지연, 지연 한도 내 최대 QPS, 목표 recall에서의 QPS를 추가로 계산한다. CPU 실행 스크립트는 기본 깊이의 확장 지표도 함께 생성한다. 정의와 출처는 [확장 평가 지표](src/eval_metrics/README.md)에 정리한다.
+
+```bash
+python src/eval_metrics results/cpu-<run-id> --k 1 10 100
+```
+
+`efSearch`와 스레드 수를 바꾸는 측정은 [cpu-efsearch.json](configs/cpu-efsearch.json), [cpu-threads.json](configs/cpu-threads.json)을 `src/search.py`에 전달한다. HNSW trial은 쿼리당 거리 계산 횟수와 그래프 이동 횟수를 `trial.json`의 `search_stats`에 기록한다.
 
 데이터, 실행 로그, 결과 디렉터리는 저장소에서 제외한다. 실험 간 비교나 전달에는 실행별 ZIP을 사용한다.
