@@ -1,0 +1,5 @@
+{
+  "extends":"cpu.json","device":"gpu","methods":["FlatIP","IVF-Flat"],
+  "threads":[1],"gpu_id":0,"gpu_temp_mib":256,
+  "nlist":"sqrt","nprobe":[8,32],"train_per_list":64,"kmeans_iterations":20
+}

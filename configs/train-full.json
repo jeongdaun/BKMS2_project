@@ -1,0 +1,1 @@
+{"items":1000000,"factors":64,"epochs":20,"threads":8,"seed":2023,"learning_rate":0.05,"regularization":0.01,"query_pool":1024,"min_query_positives":2}

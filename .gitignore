@@ -1,0 +1,6 @@
+__pycache__/
+*.py[cod]
+data/
+results/
+logs/
+/environment/host.json

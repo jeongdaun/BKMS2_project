@@ -1,0 +1,10 @@
+{
+  "name": "Amazon Reviews 2023",
+  "category": "Books",
+  "revision": "2b6d039ed471f2ba5fd2acb718bf33b0a7e5598e",
+  "path": "benchmark/0core/rating_only/Books.csv",
+  "sha256": "068388cec9a5ee1b56e6858dad021d1e2154dedbbda65b5db30c634eccc874ba",
+  "min_rating": 4.0,
+  "max_items": 1000000,
+  "seed": 2023
+}
