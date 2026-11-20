@@ -114,6 +114,10 @@ def run_trial(path, cfg, trial, q, labels, index, gpu):
             index.search(x[begin : begin + batch], k)
         if gpu:
             gpu.sync()
+        # FAISS counts HNSW distance computations and graph hops process-wide.
+        effort = faiss.cvar.hnsw_stats if trial["ef_search"] is not None else None
+        if effort:
+            effort.reset()
         before = memory(gpu)
         rows = []
         for num, begin in enumerate(range(0, nq, batch)):
@@ -137,12 +141,18 @@ def run_trial(path, cfg, trial, q, labels, index, gpu):
             )
         after = memory(gpu)
         omp = faiss.omp_get_max_threads()
+        stats = dict(distance_computations=effort.ndis, hops=effort.nhops) if effort else None
     pq.write_table(pa.Table.from_pylist(rows), path / "latencies.parquet", compression="zstd")
     save_hits(path / "hits.parquet", labels[order], ids, scores, np.arange(nq) // batch)
     write(
         path / "trial.json",
         dict(
-            **trial, memory_before=before, memory_after=after, threadpools=pools, faiss_threads=omp
+            **trial,
+            memory_before=before,
+            memory_after=after,
+            threadpools=pools,
+            faiss_threads=omp,
+            search_stats=stats,
         ),
     )
 
