@@ -20,6 +20,23 @@ def positions(ids, exact_ids):
     return in_exact, in_returned
 
 
+def true_scores(arrays, in_exact):
+    """Exact score of each returned item.
+
+    An index that keeps the original vectors already returns it. A compressed index returns
+    an approximation, so the score is read from the exact list instead. A returned item
+    outside the saved exact depth has an unknown score no higher than the last saved one
+    and takes that upper bound.
+    """
+    scores, exact = arrays["scores"], arrays["exact_scores"]
+    depth = scores.shape[1]
+    found = in_exact < depth
+    known = np.take_along_axis(exact, np.minimum(in_exact, depth - 1), axis=1)
+    if found.any() and np.allclose(scores[found], known[found], rtol=1e-4, atol=1e-6):
+        return scores
+    return np.where(found, known, exact[:, -1:])
+
+
 def recall(in_exact, k):
     """Share of the exact top-k found in the returned top-k."""
     return (in_exact[:, :k] < k).mean(1)
@@ -74,7 +91,8 @@ def score_loss(ids, scores, exact_scores, k):
 def per_query(arrays, ranks, k, depths, eps, rbo_p):
     """All per-query measures at depth k as a dict of arrays."""
     in_exact, in_returned = ranks
-    ids, scores, exact_scores = arrays["ids"], arrays["scores"], arrays["exact_scores"]
+    ids, exact_scores = arrays["ids"], arrays["exact_scores"]
+    scores = true_scores(arrays, in_exact)
     out = dict(
         recall=recall(in_exact, k),
         top1=(in_returned[:, 0] < k).astype(float),

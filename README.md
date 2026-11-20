@@ -98,6 +98,6 @@ python evaluation/evaluate.py . --k 5 10 20 50 100
 python src/eval_metrics results/cpu-<run-id> --k 1 10 100
 ```
 
-`efSearch`와 스레드 수를 바꾸는 측정은 [cpu-efsearch.json](configs/cpu-efsearch.json), [cpu-threads.json](configs/cpu-threads.json)을 `src/search.py`에 전달한다. HNSW trial은 쿼리당 거리 계산 횟수와 그래프 이동 횟수를 `trial.json`의 `search_stats`에 기록한다.
+`efSearch`와 스레드 수를 바꾸는 측정은 [cpu-efsearch.json](configs/cpu-efsearch.json), [cpu-threads.json](configs/cpu-threads.json)을 `src/search.py`에 전달한다. [cpu-ivf.json](configs/cpu-ivf.json)은 CPU에서 FlatIP, HNSW와 함께 IVF-Flat, IVF-PQ를 `nprobe` 1~256으로 측정한다. IVF-PQ는 벡터를 13바이트로 압축하며, 각 크기의 `nlist`보다 큰 `nprobe`는 그 크기에서 측정하지 않는다. HNSW trial은 쿼리당 거리 계산 횟수와 그래프 이동 횟수를 `trial.json`의 `search_stats`에 기록한다.
 
 데이터, 실행 로그, 결과 디렉터리는 저장소에서 제외한다. 실험 간 비교나 전달에는 실행별 ZIP을 사용한다.

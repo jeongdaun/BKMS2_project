@@ -99,7 +99,8 @@ if __name__ == "__main__":
     if args.plan:
         print(
             f"{len(cfg['dataset_sizes']) * len(cfg['batch_sizes'])} size/batch pairs; "
-            f"{sum(len(trials(cfg, m)) for m in cfg['methods']) * len(cfg['dataset_sizes'])} timed trials"
+            f"{sum(len(trials(cfg, m, n)) for m in cfg['methods'] for n in cfg['dataset_sizes'])}"
+            " timed trials"
         )
         print(cfg)
     else:
