@@ -27,6 +27,8 @@ python src/search.py "$config" --out "$run"
 
 mkdir -p "$run/evaluation" "$run/mappings"
 cp src/{evaluate,records,common}.py "$run/evaluation/"
+mkdir "$run/evaluation/eval_metrics"
+cp src/eval_metrics/*.py src/eval_metrics/README.md "$run/evaluation/eval_metrics/"
 cp "$dataset_dir/items.parquet" "$run/mappings/"
 python - <<'PY' > "$run/evaluation/requirements.txt"
 from importlib.metadata import version
@@ -42,7 +44,10 @@ From the extracted run directory, use Python 3.11.
 ```bash
 python -m pip install -r evaluation/requirements.txt
 python evaluation/evaluate.py . --k 5 10 20 50 100
+python evaluation/eval_metrics . --k 1 10 100
 ```
+
+The second command writes the extended tables described in `evaluation/eval_metrics/README.md`.
 
 Trials are organized as `items-N/METHOD/batch-BBBB/repeat-RR/`. For a parameter
 sweep, directories such as `threads-8` or `ef-search-200` sit between batch and
@@ -61,6 +66,7 @@ The saved latency and QPS measurements are for top-100 search calls.
 EOF
 
 python -B "$run/evaluation/evaluate.py" "$run"
+python -B "$run/evaluation/eval_metrics" "$run"
 python -m zipfile -c "$run.zip.partial" "$run"
 mv "$run.zip.partial" "$run.zip"
 echo "Shareable results $run.zip"
