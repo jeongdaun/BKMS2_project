@@ -44,6 +44,11 @@ python -m pip install -r evaluation/requirements.txt
 python evaluation/evaluate.py . --k 5 10 20 50 100
 ```
 
+Trials are organized as `items-N/METHOD/batch-BBBB/repeat-RR/`. For a parameter
+sweep, directories such as `threads-8` or `ef-search-200` sit between batch and
+repeat. Use `trial_path` in `by_repeat.csv` to open the raw files and
+`trial_order` to recover execution order within the group.
+
 Join trial hits and exact top-k by `query_id`. Join hits and latencies within
 each trial by `batch_no`. Each rank vector contains up to 100 items in returned
 order, with `-1` marking an unfilled slot. Use `mappings/items.parquet` to look

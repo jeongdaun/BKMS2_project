@@ -49,7 +49,7 @@ def search(cfg, name, run=None):
         for n, m in itertools.product(cfg["dataset_sizes"], cfg["methods"])
     ]
     meta = dict(
-        schema_version=1,
+        schema_version=2,
         started_utc=now.isoformat(),
         config=cfg,
         groups=groups,

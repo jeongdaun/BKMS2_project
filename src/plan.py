@@ -61,3 +61,12 @@ def trials(cfg, method):
             cfg["batch_sizes"], cfg["threads"], knobs.get(method, [None]), range(cfg["repeats"])
         )
     ]
+
+
+def trial_path(group, cfg, trial):
+    path = group / f"batch-{trial['batch_size']:04d}"
+    for field in ("threads", "ef_search", "nprobe"):
+        value = trial[field]
+        if value is not None and len(cfg[field]) > 1:
+            path /= f"{field.replace('_', '-')}-{value}"
+    return path / f"repeat-{trial['repeat']:02d}"

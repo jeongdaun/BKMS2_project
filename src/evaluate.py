@@ -30,6 +30,18 @@ def performance(latencies):
     )
 
 
+def recorded_trials(group):
+    entries = []
+    for metadata in group.rglob("trial.json"):
+        spec = read(metadata)
+        trial = metadata.parent
+        order = spec.get("trial_order")
+        if order is None:
+            order = int(trial.name.removeprefix("trial-"))
+        entries.append((order, trial, spec))
+    return sorted(entries, key=lambda entry: entry[0])
+
+
 def evaluate(run, ks):
     if not (run / "complete.json").is_file():
         raise ValueError("Incomplete search run")
@@ -64,8 +76,7 @@ def evaluate(run, ks):
             ef_construction=build.get("efConstruction"),
             search_k=cfg["save_k"],
         )
-        for trial in sorted(parent.glob("trial-*")):
-            spec = read(trial / "trial.json")
+        for trial_order, trial, spec in recorded_trials(parent):
             param = tuple(spec[key] for key in ("batch_size", "threads", "ef_search", "nprobe"))
             qids, ids, _ = hits(trial / "hits.parquet")
             if ids.shape != gt.shape or not np.array_equal(np.sort(qids), np.sort(labels)):
@@ -88,7 +99,8 @@ def evaluate(run, ks):
                     **base,
                     **dict(zip(("batch_size", "threads", "ef_search", "nprobe"), param)),
                     repeat=spec["repeat"],
-                    trial_order=int(trial.name.split("-")[1]),
+                    trial_order=trial_order,
+                    trial_path=trial.relative_to(run).as_posix(),
                     **performance(latency),
                     **recall,
                 )

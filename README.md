@@ -70,13 +70,15 @@ python src/evaluate.py results/gpu-run
 | 실행 디렉터리 내 경로 | 내용 |
 |---|---|
 | `metrics/k-10-20/summary.csv` | 조건별 QPS, 배치 지연, Recall, 구축 시간·메모리 |
-| `metrics/k-10-20/by_repeat.csv` | 반복별 지표와 원래 실행 순서 |
+| `metrics/k-10-20/by_repeat.csv` | 반복별 지표, 그룹 내 실행 순번 `trial_order`, 원시 파일의 상대 경로 `trial_path` |
 | `items-N/truth/topk.parquet` | 쿼리별 exact item ID와 점수 |
-| `items-N/METHOD/trial-XXXX/hits.parquet` | 실행 순서의 `query_id`, `batch_no`, item ID와 점수 |
-| `items-N/METHOD/trial-XXXX/latencies.parquet` | 배치 번호, 실제 크기, 시작·종료·경과 시간(ns) |
-| `items-N/METHOD/build.json`, `trial-XXXX/trial.json` | 인덱스 설정, 실측 스레드, 메모리와 반복 설정 |
+| `items-N/METHOD/batch-BBBB/repeat-RR/hits.parquet` | 실행 순서의 `query_id`, `batch_no`, item ID와 점수 |
+| `items-N/METHOD/batch-BBBB/repeat-RR/latencies.parquet` | 배치 번호, 실제 크기, 시작·종료·경과 시간(ns) |
+| `items-N/METHOD/build.json`, 각 반복의 `trial.json` | 인덱스 설정, 실측 스레드, 메모리, 반복 설정과 실행 순번 |
 | `run.json`, `dataset.json`, `embedding.json`, `hardware.json` | 실행 설정, 데이터·모델 버전, 소스 해시, 하드웨어·라이브러리 정보 |
 | `mappings/items.parquet` | CPU 실행 ZIP의 정수 `item_id`와 도서 ASIN 매핑 |
+
+예를 들어 10K HNSW의 배치 512 기록은 `items-10000/HNSW/batch-0512/`에 모이며, 그 아래에서 3회 반복을 확인할 수 있다. 여러 스레드 수·efSearch·nprobe를 측정하는 설정은 배치와 반복 사이에 해당 파라미터 폴더를 추가한다.
 
 전달용 CPU ZIP을 푼 뒤 실행 디렉터리에서 아래 명령을 사용한다. 재평가에는 Python 3.11과 ZIP에 포함된 Parquet 파일을 사용한다.
 

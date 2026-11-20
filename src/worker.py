@@ -15,7 +15,7 @@ import pyarrow.parquet as pq
 from threadpoolctl import threadpool_info, threadpool_limits
 
 from common import read, write
-from plan import nlist, trials
+from plan import nlist, trial_path, trials
 from records import save_hits
 
 
@@ -94,7 +94,7 @@ def build(cfg, method, items, gpu):
 
 
 def run_trial(path, cfg, trial, q, labels, index, gpu):
-    path.mkdir()
+    path.mkdir(parents=True)
     nq, k, batch = len(q), cfg["save_k"], trial["batch_size"]
     order = np.random.default_rng(
         np.random.SeedSequence([cfg["seed"], trial["repeat"]])
@@ -182,7 +182,8 @@ def worker(run, group_order):
         schedule
     )
     for pos, trial in enumerate(schedule):
-        run_trial(path / f"trial-{pos:04d}", cfg, trial, q, labels, index, gpu)
+        target = trial_path(path, cfg, trial)
+        run_trial(target, cfg, dict(trial, trial_order=pos), q, labels, index, gpu)
     print(f"{size} {method}: built in {build_s:.3f}s, saved {len(schedule)} trials", flush=True)
 
 
