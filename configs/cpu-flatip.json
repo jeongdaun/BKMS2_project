@@ -1,0 +1,4 @@
+{
+  "extends": "cpu.json",
+  "methods": ["FlatIP"]
+}

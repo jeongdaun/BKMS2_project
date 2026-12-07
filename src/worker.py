@@ -152,6 +152,7 @@ def run_trial(path, cfg, trial, q, labels, index, gpu):
             memory_after=after,
             threadpools=pools,
             faiss_threads=omp,
+            blas_threshold=faiss.cvar.distance_compute_blas_threshold,
             search_stats=stats,
         ),
     )
@@ -160,6 +161,8 @@ def run_trial(path, cfg, trial, q, labels, index, gpu):
 def worker(run, group_order):
     meta = read(run / "run.json")
     cfg = meta["config"]
+    if cfg.get("blas_threshold") is not None:
+        faiss.cvar.distance_compute_blas_threshold = cfg["blas_threshold"]
     group = meta["groups"][group_order]
     size, method = group["dataset_size"], group["method"]
     path = run / group["path"]

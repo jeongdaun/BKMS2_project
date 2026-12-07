@@ -21,6 +21,14 @@ def validate(cfg):
     supported = {"cpu": {"FlatIP", "HNSW"}, "gpu": {"FlatIP", "IVF-Flat"}}
     if device not in supported or not cfg["methods"] or set(cfg["methods"]) - supported[device]:
         raise ValueError("Unsupported method/device combination")
+    threshold = cfg.get("blas_threshold")
+    if threshold is not None and (
+        device != "cpu"
+        or set(cfg["methods"]) != {"FlatIP"}
+        or type(threshold) is not int
+        or not 1 <= threshold <= 2**31 - 1
+    ):
+        raise ValueError("BLAS threshold must be a positive int32 for CPU FlatIP")
     fields = ["threads", "dataset_sizes", "batch_sizes", "eval_k"]
     if "HNSW" in cfg["methods"]:
         fields.append("ef_search")

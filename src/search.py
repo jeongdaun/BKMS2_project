@@ -21,7 +21,7 @@ def copy_artifact(source, target):
 
 def search(cfg, name, run=None):
     import faiss
-    from inventory import hardware
+    from inventory import command, hardware
     from prepare import dataset_path
     from train import model_path
 
@@ -39,11 +39,22 @@ def search(cfg, name, run=None):
     run = Path(run).resolve()
     run.mkdir(parents=True, exist_ok=False)
     inv = hardware()
+    blas_default = faiss.cvar.distance_compute_blas_threshold
+    blas_override = cfg.get("blas_threshold")
     inv.update(
         faiss=faiss.__version__,
         faiss_build=faiss.get_compile_options(),
-        blas_threshold=faiss.cvar.distance_compute_blas_threshold,
+        blas_threshold=blas_default if blas_override is None else blas_override,
     )
+    if blas_override is not None:
+        inv["blas_default_threshold"] = blas_default
+        module = faiss.IndexFlatIP.__module__.replace(".swigfaiss", "._swigfaiss")
+        extension = sys.modules[module].__file__
+        inv["faiss_blas_linkage"] = [
+            line.strip()
+            for line in (command("ldd", extension) or "").splitlines()
+            if line.lstrip().startswith(("libmkl", "libopenblas", "libblas", "libflexiblas"))
+        ]
     groups = [
         dict(dataset_size=n, method=m, path=f"items-{n}/{m}")
         for n, m in itertools.product(cfg["dataset_sizes"], cfg["methods"])
@@ -92,9 +103,12 @@ if __name__ == "__main__":
     p = argparse.ArgumentParser()
     p.add_argument("config")
     p.add_argument("--out", help="new directory for this run")
+    p.add_argument("--blas-threshold", type=int, help="override the BLAS cutoff for CPU FlatIP")
     p.add_argument("--plan", action="store_true")
     args = p.parse_args()
     cfg = config(args.config)
+    if args.blas_threshold is not None:
+        cfg["blas_threshold"] = args.blas_threshold
     validate(cfg)
     if args.plan:
         print(
