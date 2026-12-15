@@ -15,7 +15,7 @@ import pyarrow.parquet as pq
 from threadpoolctl import threadpool_info, threadpool_limits
 
 from common import read, write
-from plan import IVF, nlist, trial_path, trials
+from plan import IVF, family, nlist, trial_path, trials
 from records import save_hits
 
 
@@ -53,27 +53,46 @@ def memory(gpu):
     )
 
 
+def reduce_to_l2(items):
+    """MIPS as L2 search (Bachrach et al., 2014).
+
+    Each item gains the coordinate sqrt(M^2 - |x|^2), with M the largest item norm, and each
+    query a zero. The squared distance is then |q|^2 + M^2 - 2 q.x, so the nearest item is
+    the one with the largest inner product.
+    """
+    square = np.einsum("ij,ij->i", items, items, dtype=np.float64)
+    extra = np.sqrt(square.max() - square).astype(np.float32)
+    return np.ascontiguousarray(np.column_stack([items, extra])), float(np.sqrt(square.max()))
+
+
 def build(cfg, method, items, gpu):
-    dim = items.shape[1]
+    kind = family(method)
     detail = {}
     res = None
-    if method == "HNSW":
-        index = faiss.IndexHNSWFlat(dim, cfg["hnsw_m"], faiss.METRIC_INNER_PRODUCT)
+    metric = faiss.METRIC_INNER_PRODUCT
+    if method != kind:
+        items, bound = reduce_to_l2(items)
+        metric = faiss.METRIC_L2
+        detail.update(reduction="mips_to_l2", max_norm=bound)
+    dim = items.shape[1]
+    if kind == "HNSW":
+        index = faiss.IndexHNSWFlat(dim, cfg["hnsw_m"], metric)
         index.hnsw.efConstruction = cfg["ef_construction"]
         detail.update(M=cfg["hnsw_m"], efConstruction=cfg["ef_construction"], level_rng_seed=12345)
-    elif method in IVF:
+    elif kind in IVF:
         lists = nlist(cfg, len(items))
-        coarse, centroids = faiss.IndexFlatIP(dim), lists
-        if method == "IVF-PQ":
+        coarse = faiss.IndexFlatIP(dim) if metric == faiss.METRIC_INNER_PRODUCT else faiss.IndexFlatL2(dim)
+        centroids = lists
+        if kind == "IVF-PQ":
             # Each vector is stored as pq_m codes of pq_bits bits, so scores become approximate.
             # index.train also fits the product quantizer and coarse_train_s covers both.
             m, bits = cfg["pq_m"], cfg["pq_bits"]
-            index = faiss.IndexIVFPQ(coarse, dim, lists, m, bits, faiss.METRIC_INNER_PRODUCT)
+            index = faiss.IndexIVFPQ(coarse, dim, lists, m, bits, metric)
             index.pq.cp.seed = cfg["seed"]
             centroids = max(lists, 1 << bits)
             detail.update(pq_m=m, pq_bits=bits)
         else:
-            index = faiss.IndexIVFFlat(coarse, dim, lists, faiss.METRIC_INNER_PRODUCT)
+            index = faiss.IndexIVFFlat(coarse, dim, lists, metric)
         index.cp.seed = cfg["seed"]
         index.cp.niter = cfg["kmeans_iterations"]
         index.cp.max_points_per_centroid = cfg["train_per_list"]
@@ -98,12 +117,14 @@ def build(cfg, method, items, gpu):
     if gpu:
         gpu.sync()
     detail.update(add_s=time.perf_counter() - t, index_class=type(index).__name__)
-    if index.ntotal != len(items) or index.metric_type != faiss.METRIC_INNER_PRODUCT:
+    if index.ntotal != len(items) or index.metric_type != metric:
         raise RuntimeError("Incorrect index size or metric")
     return index, res, detail
 
 
-def run_trial(path, cfg, trial, q, labels, index, gpu):
+def run_trial(path, cfg, trial, q, labels, index, gpu, bound=None):
+    """Time one trial. `bound` is the largest item norm of an index over the L2 reduction,
+    whose queries arrive with the extra zero coordinate."""
     path.mkdir(parents=True)
     nq, k, batch = len(q), cfg["save_k"], trial["batch_size"]
     order = np.random.default_rng(
@@ -158,6 +179,9 @@ def run_trial(path, cfg, trial, q, labels, index, gpu):
             )
         after = memory(gpu)
         omp = faiss.omp_get_max_threads()
+        if bound is not None:
+            # Squared distances back to inner products, outside the timed search calls.
+            scores = (np.einsum("ij,ij->i", x, x)[:, None] + bound * bound - scores) / 2
         stats = None
         if trial["ef_search"] is not None:
             stats = dict(distance_computations=effort.ndis, hops=effort.nhops)
@@ -212,13 +236,16 @@ def worker(run, group_order):
             gpu_uuid=gpu.uuid if gpu else None,
         ),
     )
+    bound = info.get("max_norm")
+    if bound is not None:
+        q = np.ascontiguousarray(np.pad(q, ((0, 0), (0, 1))))
     schedule = trials(cfg, method, size)
     np.random.default_rng(np.random.SeedSequence([cfg["seed"], size, group_order])).shuffle(
         schedule
     )
     for pos, trial in enumerate(schedule):
         target = trial_path(path, cfg, trial)
-        run_trial(target, cfg, dict(trial, trial_order=pos), q, labels, index, gpu)
+        run_trial(target, cfg, dict(trial, trial_order=pos), q, labels, index, gpu, bound)
     print(f"{size} {method}: built in {build_s:.3f}s, saved {len(schedule)} trials", flush=True)
 
 

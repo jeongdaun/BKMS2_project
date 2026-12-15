@@ -5,6 +5,8 @@ from pathlib import Path
 from common import read
 
 IVF = ("IVF-Flat", "IVF-PQ")
+# A method with this suffix searches the MIPS-to-L2 reduction of the same vectors.
+REDUCED = "-L2"
 
 
 def config(path):
@@ -14,13 +16,19 @@ def config(path):
     return {**(config(path.parent / base) if base else {}), **cfg}
 
 
+def family(method):
+    """Index type of a method, with or without the L2 reduction."""
+    return method.removesuffix(REDUCED)
+
+
 def nlist(cfg, size):
     return round(math.sqrt(size)) if cfg["nlist"] == "sqrt" else cfg["nlist"]
 
 
 def validate(cfg):
     device = cfg["device"]
-    supported = {"cpu": {"FlatIP", "HNSW", *IVF}, "gpu": {"FlatIP", "IVF-Flat"}}
+    reduced = {"HNSW" + REDUCED, "IVF-Flat" + REDUCED}
+    supported = {"cpu": {"FlatIP", "HNSW", *IVF, *reduced}, "gpu": {"FlatIP", "IVF-Flat"}}
     if device not in supported or not cfg["methods"] or set(cfg["methods"]) - supported[device]:
         raise ValueError("Unsupported method/device combination")
     threshold = cfg.get("blas_threshold")
@@ -32,9 +40,10 @@ def validate(cfg):
     ):
         raise ValueError("BLAS threshold must be a positive int32 for CPU FlatIP")
     fields = ["threads", "dataset_sizes", "batch_sizes", "eval_k"]
-    if "HNSW" in cfg["methods"]:
+    families = {family(m) for m in cfg["methods"]}
+    if "HNSW" in families:
         fields.append("ef_search")
-    if set(IVF) & set(cfg["methods"]):
+    if set(IVF) & families:
         fields.append("nprobe")
     for field in fields:
         values = cfg[field]
@@ -49,7 +58,7 @@ def validate(cfg):
         raise ValueError("Invalid build threads, repetitions, warmup or query count")
     if max(cfg["batch_sizes"]) > cfg["query_count"]:
         raise ValueError("Need at least one full batch at each size")
-    if set(IVF) & set(cfg["methods"]):
+    if set(IVF) & families:
         for size in cfg["dataset_sizes"]:
             if not min(cfg["nprobe"]) <= nlist(cfg, size) <= size:
                 raise ValueError("Require an nprobe <= nlist <= dataset size")
@@ -59,18 +68,19 @@ def validate(cfg):
 
 def trials(cfg, method, size):
     """Timed trials of one index. nprobe values above the nlist of this size are left out."""
-    probes = [p for p in cfg.get("nprobe", []) if method in IVF and p <= nlist(cfg, size)]
+    kind = family(method)
+    probes = [p for p in cfg.get("nprobe", []) if kind in IVF and p <= nlist(cfg, size)]
     knobs = {"HNSW": cfg.get("ef_search", []), **dict.fromkeys(IVF, probes)}
     return [
         dict(
             batch_size=b,
             threads=t,
-            ef_search=v if method == "HNSW" else None,
-            nprobe=v if method in IVF else None,
+            ef_search=v if kind == "HNSW" else None,
+            nprobe=v if kind in IVF else None,
             repeat=r,
         )
         for b, t, v, r in itertools.product(
-            cfg["batch_sizes"], cfg["threads"], knobs.get(method, [None]), range(cfg["repeats"])
+            cfg["batch_sizes"], cfg["threads"], knobs.get(kind, [None]), range(cfg["repeats"])
         )
     ]
 
