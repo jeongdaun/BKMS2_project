@@ -38,7 +38,8 @@ def describe(latencies, specs, size):
     effort = [s.get("search_stats") for s in specs]
     if all(effort):
         out["distances_per_query"] = sum(e["distance_computations"] for e in effort) / counts.sum()
-        out["hops_per_query"] = sum(e["hops"] for e in effort) / counts.sum()
+        if all("hops" in e for e in effort):
+            out["hops_per_query"] = sum(e["hops"] for e in effort) / counts.sum()
     return out
 
 
@@ -61,9 +62,9 @@ def relate(table):
     scale = ["device", "dataset_size", "method", "batch_size", "ef_search", "nprobe"]
     table["thread_speedup"] = qps_ratio(table, scale, table.threads == fewest)
     table["thread_efficiency"] = table.thread_speedup * fewest / table.threads
-    if "distances_per_query" not in table:
-        table["distances_per_query"] = np.nan
-        table["hops_per_query"] = np.nan
+    for column in ("distances_per_query", "hops_per_query"):
+        if column not in table:
+            table[column] = np.nan
     # Exact search scores every candidate.
     table.loc[exact, "distances_per_query"] = table.loc[exact, "dataset_size"]
     table["scanned_fraction"] = table.distances_per_query / table.dataset_size

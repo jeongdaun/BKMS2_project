@@ -1,0 +1,6 @@
+{
+  "extends":"cpu.json",
+  "methods":["FlatIP","HNSW","IVF-Flat","IVF-PQ"],
+  "nlist":"sqrt","nprobe":[1,4,16,64,256],"train_per_list":64,"kmeans_iterations":20,
+  "pq_m":13,"pq_bits":8
+}

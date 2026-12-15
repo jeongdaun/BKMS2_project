@@ -15,7 +15,7 @@ import pyarrow.parquet as pq
 from threadpoolctl import threadpool_info, threadpool_limits
 
 from common import read, write
-from plan import nlist, trial_path, trials
+from plan import IVF, nlist, trial_path, trials
 from records import save_hits
 
 
@@ -61,13 +61,23 @@ def build(cfg, method, items, gpu):
         index = faiss.IndexHNSWFlat(dim, cfg["hnsw_m"], faiss.METRIC_INNER_PRODUCT)
         index.hnsw.efConstruction = cfg["ef_construction"]
         detail.update(M=cfg["hnsw_m"], efConstruction=cfg["ef_construction"], level_rng_seed=12345)
-    elif method == "IVF-Flat":
+    elif method in IVF:
         lists = nlist(cfg, len(items))
-        index = faiss.IndexIVFFlat(faiss.IndexFlatIP(dim), dim, lists, faiss.METRIC_INNER_PRODUCT)
+        coarse, centroids = faiss.IndexFlatIP(dim), lists
+        if method == "IVF-PQ":
+            # Each vector is stored as pq_m codes of pq_bits bits, so scores become approximate.
+            # index.train also fits the product quantizer and coarse_train_s covers both.
+            m, bits = cfg["pq_m"], cfg["pq_bits"]
+            index = faiss.IndexIVFPQ(coarse, dim, lists, m, bits, faiss.METRIC_INNER_PRODUCT)
+            index.pq.cp.seed = cfg["seed"]
+            centroids = max(lists, 1 << bits)
+            detail.update(pq_m=m, pq_bits=bits)
+        else:
+            index = faiss.IndexIVFFlat(coarse, dim, lists, faiss.METRIC_INNER_PRODUCT)
         index.cp.seed = cfg["seed"]
         index.cp.niter = cfg["kmeans_iterations"]
         index.cp.max_points_per_centroid = cfg["train_per_list"]
-        ntrain = min(len(items), lists * cfg["train_per_list"])
+        ntrain = min(len(items), centroids * cfg["train_per_list"])
         rng = np.random.default_rng(cfg["seed"])
         t = time.perf_counter()
         index.train(items[rng.choice(len(items), ntrain, replace=False)])
@@ -106,16 +116,23 @@ def run_trial(path, cfg, trial, q, labels, index, gpu):
         faiss.omp_set_num_threads(trial["threads"])
         if trial["ef_search"] is not None:
             index.hnsw.efSearch = trial["ef_search"]
-        if trial["nprobe"] is not None:
+        if trial["nprobe"] is not None and gpu:
             faiss.GpuParameterSpace().set_index_parameter(index, "nprobe", trial["nprobe"])
+        elif trial["nprobe"] is not None:
+            index.nprobe = trial["nprobe"]
         pools = threadpool_info()
         for j in range(cfg["warmup_batches"]):
             begin = (j % max(1, nq // batch)) * batch
             index.search(x[begin : begin + batch], k)
         if gpu:
             gpu.sync()
-        # FAISS counts HNSW distance computations and graph hops process-wide.
-        effort = faiss.cvar.hnsw_stats if trial["ef_search"] is not None else None
+        # FAISS counts search effort process-wide: HNSW distances and graph hops, and the
+        # entries a CPU IVF index scans in its probed lists.
+        effort = None
+        if trial["ef_search"] is not None:
+            effort = faiss.cvar.hnsw_stats
+        elif trial["nprobe"] is not None and not gpu:
+            effort = faiss.cvar.indexIVF_stats
         if effort:
             effort.reset()
         before = memory(gpu)
@@ -141,7 +158,12 @@ def run_trial(path, cfg, trial, q, labels, index, gpu):
             )
         after = memory(gpu)
         omp = faiss.omp_get_max_threads()
-        stats = dict(distance_computations=effort.ndis, hops=effort.nhops) if effort else None
+        stats = None
+        if trial["ef_search"] is not None:
+            stats = dict(distance_computations=effort.ndis, hops=effort.nhops)
+        elif effort:
+            # Scanned entries plus the centroids every query is compared with.
+            stats = dict(distance_computations=effort.ndis + nq * index.nlist, lists=effort.nlist)
     pq.write_table(pa.Table.from_pylist(rows), path / "latencies.parquet", compression="zstd")
     save_hits(path / "hits.parquet", labels[order], ids, scores, np.arange(nq) // batch)
     write(
@@ -190,7 +212,7 @@ def worker(run, group_order):
             gpu_uuid=gpu.uuid if gpu else None,
         ),
     )
-    schedule = trials(cfg, method)
+    schedule = trials(cfg, method, size)
     np.random.default_rng(np.random.SeedSequence([cfg["seed"], size, group_order])).shuffle(
         schedule
     )

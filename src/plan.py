@@ -4,6 +4,8 @@ from pathlib import Path
 
 from common import read
 
+IVF = ("IVF-Flat", "IVF-PQ")
+
 
 def config(path):
     path = Path(path)
@@ -18,7 +20,7 @@ def nlist(cfg, size):
 
 def validate(cfg):
     device = cfg["device"]
-    supported = {"cpu": {"FlatIP", "HNSW"}, "gpu": {"FlatIP", "IVF-Flat"}}
+    supported = {"cpu": {"FlatIP", "HNSW", *IVF}, "gpu": {"FlatIP", "IVF-Flat"}}
     if device not in supported or not cfg["methods"] or set(cfg["methods"]) - supported[device]:
         raise ValueError("Unsupported method/device combination")
     threshold = cfg.get("blas_threshold")
@@ -32,7 +34,7 @@ def validate(cfg):
     fields = ["threads", "dataset_sizes", "batch_sizes", "eval_k"]
     if "HNSW" in cfg["methods"]:
         fields.append("ef_search")
-    if "IVF-Flat" in cfg["methods"]:
+    if set(IVF) & set(cfg["methods"]):
         fields.append("nprobe")
     for field in fields:
         values = cfg[field]
@@ -47,22 +49,24 @@ def validate(cfg):
         raise ValueError("Invalid build threads, repetitions, warmup or query count")
     if max(cfg["batch_sizes"]) > cfg["query_count"]:
         raise ValueError("Need at least one full batch at each size")
-    if "IVF-Flat" in cfg["methods"]:
+    if set(IVF) & set(cfg["methods"]):
         for size in cfg["dataset_sizes"]:
-            if not max(cfg["nprobe"]) <= nlist(cfg, size) <= size:
-                raise ValueError("Require nprobe <= nlist <= dataset size")
+            if not min(cfg["nprobe"]) <= nlist(cfg, size) <= size:
+                raise ValueError("Require an nprobe <= nlist <= dataset size")
     if device == "gpu" and cfg["save_k"] > 2048:
         raise ValueError("GPU k must be <=2048 for this FAISS build")
 
 
-def trials(cfg, method):
-    knobs = {"HNSW": cfg.get("ef_search", []), "IVF-Flat": cfg.get("nprobe", [])}
+def trials(cfg, method, size):
+    """Timed trials of one index. nprobe values above the nlist of this size are left out."""
+    probes = [p for p in cfg.get("nprobe", []) if method in IVF and p <= nlist(cfg, size)]
+    knobs = {"HNSW": cfg.get("ef_search", []), **dict.fromkeys(IVF, probes)}
     return [
         dict(
             batch_size=b,
             threads=t,
             ef_search=v if method == "HNSW" else None,
-            nprobe=v if method == "IVF-Flat" else None,
+            nprobe=v if method in IVF else None,
             repeat=r,
         )
         for b, t, v, r in itertools.product(

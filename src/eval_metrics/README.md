@@ -57,6 +57,7 @@ python evaluation/eval_metrics . --k 1 10 100                 # ZIP을 푼 실�
 | `unfilled` | 반환 슬롯 중 `-1`의 비율 | |
 
 - FlatIP, HNSW, IVF-Flat은 원본 벡터로 점수를 계산하므로 두 목록에 함께 있는 item의 순서는 exact와 같다. `mrr`, `ndcg`, `rbo`의 차이는 빠진 item의 순위에서 나온다.
+- IVF-PQ는 압축 코드로 계산한 근사 점수 순으로 반환하므로 순서도 달라질 수 있다. `recall_eps_ε`와 `score_loss`는 반환된 근사 점수 대신 exact 정답에 기록된 실제 점수를 사용한다. 저장된 exact 깊이 밖의 item은 실제 점수를 알 수 없어 그 상한인 exact 마지막 순위의 점수로 둔다. 이 경우 `recall_eps_ε`는 상한, `score_loss`는 하한이 된다.
 - `recall`은 item ID의 일치로 센다. k번째 경계에서 점수가 float32 반올림 수준으로 같은 item이 있으면 exact 검색의 `recall`도 1보다 작을 수 있다. `recall_eps_ε`는 이 경우를 일치로 센다.
 - `recall_eps_ε`와 `score_loss`는 [4]의 (1+ε)-근사 recall과 상대 오차를 내적 점수에 맞게 옮긴 것이다.
 
@@ -92,7 +93,7 @@ python evaluation/eval_metrics . --k 1 10 100                 # ZIP을 푼 실�
 | `distances_per_query`, `hops_per_query`, `scanned_fraction` | 쿼리당 거리 계산 횟수, 그래프 이동 횟수, 거리 계산 횟수 / 후보 수 |
 
 - 분위수는 측정된 배치 지연에서 구한다. 쿼리 1,024개와 반복 3회에서 배치 512의 표본은 6개다. `*_supported`가 `False`인 분위수는 최댓값에 가까운 보간값이다.
-- 탐색 비용은 `trial.json`에 `search_stats`가 있는 실행에서 채워진다. HNSW는 FAISS의 `hnsw_stats`를 사용하고, FlatIP는 후보 수와 같다. 이 값은 하드웨어와 무관하다 [4].
+- 탐색 비용은 `trial.json`에 `search_stats`가 있는 실행에서 채워진다. HNSW는 FAISS의 `hnsw_stats`를 사용하고, FlatIP는 후보 수와 같다. CPU의 IVF-Flat과 IVF-PQ는 FAISS의 `indexIVF_stats`가 센 스캔 항목 수에 쿼리마다 비교하는 centroid 수 `nlist`를 더한다. IVF-PQ의 스캔은 압축 코드에 대한 근사 계산이다. 이 값은 하드웨어와 무관하다 [4].
 
 ## 지연 한도: `latency_limit.csv`
 
@@ -120,7 +121,7 @@ python src/evaluate.py results/cpu-efsearch
 python src/eval_metrics results/cpu-efsearch --k 1 10 100
 ```
 
-[`cpu-efsearch.json`](../../configs/cpu-efsearch.json)은 `efSearch` 100~3200을, [`cpu-threads.json`](../../configs/cpu-threads.json)은 스레드 1~32개를 측정한다. FAISS HNSW는 `max(efSearch, k)`개의 후보를 유지하므로 top-100 검색에서 100 미만의 `efSearch`는 100과 같다.
+[`cpu-efsearch.json`](../../configs/cpu-efsearch.json)은 `efSearch` 100~3200을, [`cpu-threads.json`](../../configs/cpu-threads.json)은 스레드 1~32개를, [`cpu-ivf.json`](../../configs/cpu-ivf.json)은 IVF-Flat과 IVF-PQ의 `nprobe` 1~256을 측정한다. FAISS HNSW는 `max(efSearch, k)`개의 후보를 유지하므로 top-100 검색에서 100 미만의 `efSearch`는 100과 같다.
 
 ## 다루지 않는 것
 
