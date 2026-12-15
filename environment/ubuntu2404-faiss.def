@@ -1,0 +1,9 @@
+Bootstrap: docker
+From: ubuntu:24.04
+
+# Ubuntu 24.04 userland for the locked conda env. FAISS from the pytorch channel links the
+# system GNU OpenMP runtime (libgomp.so.1), which the base image does not ship.
+%post
+    apt-get update
+    apt-get install -y --no-install-recommends libgomp1 curl ca-certificates
+    rm -rf /var/lib/apt/lists/*
