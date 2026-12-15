@@ -1,0 +1,5 @@
+{
+  "extends":"cpu-ivf.json",
+  "methods":["FlatIP","HNSW","HNSW-L2","IVF-Flat","IVF-Flat-L2"],
+  "ef_search":[100,200,400,800,1600,3200]
+}
